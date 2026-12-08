@@ -19,10 +19,14 @@ ricavato dagli open data del MIMIT, che l'app Android scarica una volta al giorn
 
 Se il MIMIT pubblica file vuoti o troncati lo script termina con errore e resta online il dataset precedente.
 
-Il file prezzi MIMIT a volte non contiene, per qualche giorno, impianti ancora attivi che hanno comunicato un prezzo
-da poco: nell'app sparirebbero per poi ricomparire. Per questi impianti lo script tiene i prezzi del dataset già
-pubblicato (secondo argomento, l'URL di `carburanti-v1.txt.gz`), finché sono più recenti di 15 giorni come tutti
-gli altri; `meta.json` ne riporta il numero in `carried_over`.
+Nell'app un distributore sparisce solo quando esce dall'anagrafica degli impianti attivi:
+
+- i prezzi comunicati più di 15 giorni prima non si scartano, ma si pubblicano come righe `V` (`stale_prices` in
+  `meta.json`). L'app li mostra in grigio come "non aggiornati" e non li usa per fasce, più economico, medie e
+  notifiche; le versioni precedenti dell'app ignorano queste righe;
+- il file prezzi MIMIT a volte non contiene, per qualche giorno, impianti ancora attivi: per questi lo script tiene
+  i prezzi del dataset già pubblicato (secondo argomento, l'URL di `carburanti-v1.txt.gz`), che diventano `V` dopo
+  15 giorni come gli altri; `meta.json` ne riporta il numero in `carried_over`.
 
 ```bash
 python3 build_dataset.py public   # genera i file in public/

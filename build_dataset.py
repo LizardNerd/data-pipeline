@@ -12,17 +12,22 @@ di dstmrk (https://github.com/dstmrk/prezzi-carburante, licenza MIT):
 - il formato MIMIT non usa il quoting: le virgolette restano testo;
 - la codifica viene riconosciuta automaticamente (UTF-8, altrimenti Latin-1);
 - si scartano i prezzi fuori da 0,6×–2× la mediana nazionale del carburante;
-- si scartano i prezzi comunicati più di 15 giorni prima (fuso di Roma).
+- i prezzi comunicati più di 15 giorni prima (fuso di Roma) non sono più affidabili.
 
-Regola aggiunta per PompaSmart: gli impianti attivi che mancano per qualche giorno dal file prezzi MIMIT
-mantengono i prezzi del dataset pubblicato in precedenza, entro lo stesso limite di 15 giorni (carry_over).
+Differenze per PompaSmart, perché nell'app un impianto non sparisca finché resta tra quelli attivi:
+- i prezzi più vecchi di 15 giorni non si scartano ma si pubblicano come righe V, che l'app mostra come
+  "non aggiornati" e non usa nei confronti di prezzo;
+- gli impianti attivi che mancano per qualche giorno dal file prezzi MIMIT mantengono i prezzi del dataset
+  pubblicato in precedenza (carry_over), che a loro volta diventano V dopo 15 giorni.
 
 Formato di output (UTF-8, una riga per record, campi separati da '|'):
     #carburanti|1|<data estrazione MIMIT>|<generato il, ISO 8601 UTC>
     S|id|bandiera|nome|indirizzo|comune|provincia|latitudine|longitudine
     P|id|carburante|self(1/0)|prezzo|data comunicazione gg/mm/aaaa
-Le righe S precedono le righe P. Per ogni impianto, carburante e modalità
-(self/servito) c'è al più un prezzo: il più basso.
+    V|id|carburante|self(1/0)|prezzo|data comunicazione gg/mm/aaaa   (prezzo vecchio)
+Le righe S precedono le righe P e V. Per ogni impianto, carburante e modalità (self/servito) c'è al più
+un prezzo: il più basso tra quelli aggiornati, altrimenti il più basso tra quelli vecchi. Le versioni
+dell'app che non conoscono le righe V le ignorano, e ignorano gli impianti che hanno solo righe V.
 
 Uso: python3 build_dataset.py <cartella di output> [URL del dataset pubblicato in precedenza]
 """
@@ -118,10 +123,18 @@ def parse_stations(text: str) -> dict:
     return stations
 
 
+def oldest_fresh_day(now: datetime):
+    """Primo giorno di comunicazione di un prezzo aggiornato: prima di questo il prezzo è vecchio."""
+    return (now - timedelta(days=MAX_PRICE_AGE_DAYS)).date()
+
+
 def parse_prices(text: str, stations: dict, now: datetime):
-    """Restituisce (data estrazione, {(id, carburante, self): (prezzo, data)}, statistiche)."""
+    """
+    Restituisce (data estrazione, {(id, carburante, self): (prezzo, data, vecchio)}, statistiche).
+    vecchio: il prezzo è stato comunicato più di MAX_PRICE_AGE_DAYS giorni prima.
+    """
     extraction, rows = data_rows(text)
-    oldest = now - timedelta(days=MAX_PRICE_AGE_DAYS)
+    oldest = oldest_fresh_day(now)
     candidates = []
     by_fuel = defaultdict(list)
     stats = Counter()
@@ -148,25 +161,26 @@ def parse_prices(text: str, stations: dict, now: datetime):
         except ValueError:
             stats["bad_date"] += 1
             continue
-        if date < oldest:
-            stats["stale"] += 1
-            continue
-        candidates.append((station_id, fuel, f[3].strip() == "1", price, date))
-        by_fuel[fuel].append(price)
+        stale = date.date() < oldest
+        candidates.append((station_id, fuel, f[3].strip() == "1", price, date, stale))
+        # La mediana si calcola sui soli prezzi aggiornati: quelli vecchi non devono spostarla.
+        if not stale:
+            by_fuel[fuel].append(price)
 
     bounds = {}
     for fuel, fuel_prices in by_fuel.items():
         median = statistics.median(fuel_prices)
         bounds[fuel] = (MEDIAN_MIN_FACTOR * median, MEDIAN_MAX_FACTOR * median)
     best = {}
-    for station_id, fuel, is_self, price, date in candidates:
-        low, high = bounds[fuel]
+    for station_id, fuel, is_self, price, date, stale in candidates:
+        low, high = bounds.get(fuel, (0.0, 0.0))
         if not (low <= price <= high):
             stats["outlier"] += 1
             continue
         key = (station_id, fuel, is_self)
-        if key not in best or price < best[key][0]:
-            best[key] = (price, date)
+        # Un prezzo aggiornato vince su uno vecchio; a parità, il più basso.
+        if key not in best or (stale, price) < (best[key][2], best[key][0]):
+            best[key] = (price, date, stale)
     return extraction, best, stats
 
 
@@ -182,7 +196,8 @@ def previous_prices(url: str) -> dict:
     prices = {}
     for line in text.splitlines():
         f = line.split("|")
-        if f[0] != "P" or len(f) != 6:
+        # Righe P (prezzi aggiornati) e V (vecchi): se un prezzo sia vecchio lo decide di nuovo carry_over.
+        if f[0] not in ("P", "V") or len(f) != 6:
             continue
         try:
             date = datetime.strptime(f[5], "%d/%m/%Y").replace(tzinfo=ROME)
@@ -195,18 +210,19 @@ def previous_prices(url: str) -> dict:
 def carry_over(prices: dict, previous: dict, stations: dict, now: datetime) -> int:
     """
     Il file prezzi MIMIT a volte non contiene per qualche giorno impianti che restano nell'anagrafica degli
-    impianti attivi e che hanno comunicato un prezzo da poco: nell'app sparirebbero per poi ricomparire.
-    Per questi impianti si tengono i prezzi già pubblicati, finché sono più recenti di MAX_PRICE_AGE_DAYS,
-    come tutti gli altri. Si recuperano solo impianti senza alcun prezzo nel file del giorno: se il MIMIT ne
-    riporta anche uno solo, i carburanti mancanti sono davvero cambiati. Restituisce i prezzi recuperati.
+    impianti attivi: nell'app sparirebbero per poi ricomparire. Per questi impianti si tengono i prezzi già
+    pubblicati, che diventano vecchi (righe V) dopo MAX_PRICE_AGE_DAYS giorni come tutti gli altri: un impianto
+    sparisce solo quando esce dall'anagrafica. Si recuperano solo impianti senza alcun prezzo nel file del
+    giorno: se il MIMIT ne riporta anche uno solo, i carburanti mancanti sono davvero cambiati.
+    Restituisce i prezzi recuperati.
     """
-    oldest = (now - timedelta(days=MAX_PRICE_AGE_DAYS)).date()
-    priced = {station_id for station_id, _, _ in prices}
+    oldest = oldest_fresh_day(now)
+    present = {station_id for station_id, _, _ in prices}
     recovered = 0
     for (station_id, fuel, is_self), (price, date) in previous.items():
-        if station_id in priced or station_id not in stations or date.date() < oldest:
+        if station_id in present or station_id not in stations:
             continue
-        prices[(station_id, fuel, is_self)] = (price, date)
+        prices[(station_id, fuel, is_self)] = (price, date, date.date() < oldest)
         recovered += 1
     return recovered
 
@@ -218,17 +234,20 @@ def build(output_dir: Path, previous_url=None) -> dict:
         stations_text, prices_text = pool.map(download, (STATIONS_URL, PRICES_URL))
     stations = parse_stations(stations_text)
     extraction, prices, stats = parse_prices(prices_text, stations, now)
-    if len(stations) < 10_000 or len(prices) < 20_000:
+    fresh = sum(1 for _, _, stale in prices.values() if not stale)
+    if len(stations) < 10_000 or fresh < 20_000:
         # Protezione contro file MIMIT vuoti o troncati: meglio lasciare online il dataset precedente.
-        raise SystemExit(f"Dataset sospetto: {len(stations)} impianti, {len(prices)} prezzi")
+        raise SystemExit(f"Dataset sospetto: {len(stations)} impianti, {fresh} prezzi aggiornati")
     recovered = carry_over(prices, previous_prices(previous_url), stations, now) if previous_url else 0
 
     with_prices = {station_id for station_id, _, _ in prices}
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     lines = [f"#carburanti|{FORMAT_VERSION}|{extraction or ''}|{generated}"]
     lines.extend(stations[station_id] for station_id in sorted(with_prices))
-    for (station_id, fuel, is_self), (price, date) in sorted(prices.items()):
-        lines.append(f"P|{station_id}|{fuel}|{int(is_self)}|{price:.3f}|{date:%d/%m/%Y}")
+    for (station_id, fuel, is_self), (price, date, stale) in sorted(prices.items()):
+        kind = "V" if stale else "P"
+        lines.append(f"{kind}|{station_id}|{fuel}|{int(is_self)}|{price:.3f}|{date:%d/%m/%Y}")
+    stale_count = sum(1 for _, _, stale in prices.values() if stale)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     payload = ("\n".join(lines) + "\n").encode("utf-8")
@@ -243,7 +262,9 @@ def build(output_dir: Path, previous_url=None) -> dict:
         # Commit della pipeline che ha generato i file: check_new_data.py ripubblica se il codice cambia.
         "commit": os.environ.get("GITHUB_SHA"),
         "stations": len(with_prices),
-        "prices": len(prices),
+        "prices": len(prices) - stale_count,
+        # Prezzi comunicati più di MAX_PRICE_AGE_DAYS giorni prima (righe V): l'app li mostra come non aggiornati.
+        "stale_prices": stale_count,
         "discarded": dict(stats),
         # Prezzi assenti dal file MIMIT del giorno, ripresi dal dataset precedente (vedi carry_over).
         "carried_over": recovered,
