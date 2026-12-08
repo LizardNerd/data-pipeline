@@ -66,17 +66,25 @@ jobs:
           else
             python3 -I check_new_data.py mimit "$META_URL"
           fi
-      - name: Genera dataset
-        if: ${{ steps.mimit.outputs.skip == 'false' }}
-        # Il dataset già online serve a non perdere gli impianti che mancano per qualche giorno dal file MIMIT.
-        run: python3 -I build_dataset.py public "${META_URL%meta.json}carburanti-v1.txt.gz"
-      - name: Chiudi VPN
-        if: ${{ always() && steps.published.outputs.skip != 'true' }}
-        run: sudo wg-quick down wg0 || true
-      # Va pubblicato a ogni deploy, che sostituisce l'intero sito; senza GeoNames si ripubblica quello già online.
+      # Indice delle località e posizioni OSM vanno pubblicati a ogni deploy, che sostituisce l'intero sito:
+      # se GeoNames od Overpass non rispondono si ripubblica la copia già online.
       - name: Genera indice località
         if: ${{ steps.mimit.outputs.skip == 'false' }}
         run: python3 -I build_places.py public "${META_URL%meta.json}localita-v1.txt.gz"
+      # Si riscaricano al massimo una volta a settimana.
+      - name: Posizioni OSM dei distributori
+        if: ${{ steps.mimit.outputs.skip == 'false' }}
+        run: python3 -I fetch_osm_positions.py public "${META_URL%meta.json}osm-distributori-v1.txt.gz"
+      - name: Genera dataset
+        if: ${{ steps.mimit.outputs.skip == 'false' }}
+        # Il dataset già online serve a non perdere gli impianti che mancano per qualche giorno dal file MIMIT;
+        # comuni e posizioni OSM a correggere le coordinate sbagliate dell'anagrafica.
+        run: >-
+          python3 -I build_dataset.py public "${META_URL%meta.json}carburanti-v1.txt.gz"
+          --places public/localita-v1.txt.gz --osm public/osm-distributori-v1.txt.gz
+      - name: Chiudi VPN
+        if: ${{ always() && steps.published.outputs.skip != 'true' }}
+        run: sudo wg-quick down wg0 || true
       # Pagine statiche dell'app (informativa privacy) servite accanto al dataset.
       - name: Aggiungi pagine statiche
         if: ${{ steps.mimit.outputs.skip == 'false' }}

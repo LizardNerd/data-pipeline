@@ -33,6 +33,18 @@ python3 build_dataset.py public   # genera i file in public/
 python3 build_places.py public    # genera l'indice delle località
 ```
 
+Le coordinate dell'anagrafica MIMIT le inserisce il gestore e nessuno le verifica: centinaia di impianti sono a
+qualche centinaio di metri dalle pompe, un centinaio in un altro comune o in un'altra regione. `fetch_osm_positions.py`
+scarica da OpenStreetMap (al massimo una volta a settimana, tenendo l'ultima copia valida se Overpass non risponde)
+i distributori italiani e il loro id MIMIT (`ref:mise`), pubblicati in `osm-distributori-v1.txt.gz`. Poi
+`positions.py`, dentro `build_dataset.py`:
+
+- usa la posizione OSM quando OSM riporta lo stesso id in un punto diverso (`osm_corrected` in `meta.json`);
+- non pubblica gli impianti a più di 35 km dal capoluogo del comune dichiarato senza una posizione OSM plausibile,
+  a meno che OSM non abbia un distributore proprio in quel punto (`dropped_far_from_municipality`).
+
+Le coordinate corrette sono dati © OpenStreetMap contributors (ODbL): il dataset ne riporta l'attribuzione.
+
 `build_places.py` genera `localita-v1.txt.gz` (~0,9 MB): comuni, frazioni e quartieri d'Italia da
 [GeoNames](https://www.geonames.org) (licenza CC BY 4.0), con comune e provincia di appartenenza. L'app lo usa per
 suggerire le località mentre si scrive, anche con parole incomplete, senza interrogare un geocoder online.

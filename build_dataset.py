@@ -29,9 +29,13 @@ Le righe S precedono le righe P e V. Per ogni impianto, carburante e modalità (
 un prezzo: il più basso tra quelli aggiornati, altrimenti il più basso tra quelli vecchi. Le versioni
 dell'app che non conoscono le righe V le ignorano, e ignorano gli impianti che hanno solo righe V.
 
-Uso: python3 build_dataset.py <cartella di output> [URL del dataset pubblicato in precedenza]
+Le coordinate dell'anagrafica si correggono con OpenStreetMap e gli impianti posizionati lontano dal loro comune
+non si pubblicano (vedi positions.py).
+
+Uso: python3 build_dataset.py <cartella di output> [URL del dataset precedente] [--places FILE] [--osm FILE]
 """
 
+import argparse
 import gzip
 import json
 import os
@@ -43,6 +47,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+# Il workflow usa python3 -I, che non mette la cartella dello script in sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from positions import fix_positions, load_municipalities, load_osm  # noqa: E402
 
 FORMAT_VERSION = 1
 BASE_URL = "https://www.mimit.gov.it/images/exportCSV/"
@@ -97,7 +105,7 @@ def to_float(value: str):
 
 
 def parse_stations(text: str) -> dict:
-    """Restituisce {id: riga S del formato di output}."""
+    """Restituisce {id: campi dell'impianto}; la riga S si scrive alla fine, dopo la correzione delle coordinate."""
     _, rows = data_rows(text)
     stations = {}
     for line in rows:
@@ -117,10 +125,18 @@ def parse_stations(text: str) -> dict:
         # Campi in eccesso dovuti a '|' nel nome: i primi 4 e gli ultimi 5 sono fissi.
         name = clean(" ".join(f[4:n - 5]))
         address, municipality, province = (clean(v) for v in f[n - 5:n - 2])
-        stations[station_id] = (
-            f"S|{station_id}|{clean(f[2])}|{name}|{address}|{municipality}|{province}|{lat:.6f}|{lon:.6f}"
-        )
+        stations[station_id] = {
+            "brand": clean(f[2]), "name": name, "address": address,
+            "municipality": municipality, "province": province, "lat": lat, "lon": lon,
+        }
     return stations
+
+
+def station_line(station_id: int, s: dict) -> str:
+    return (
+        f"S|{station_id}|{s['brand']}|{s['name']}|{s['address']}|{s['municipality']}|{s['province']}"
+        f"|{s['lat']:.6f}|{s['lon']:.6f}"
+    )
 
 
 def oldest_fresh_day(now: datetime):
@@ -227,12 +243,18 @@ def carry_over(prices: dict, previous: dict, stations: dict, now: datetime) -> i
     return recovered
 
 
-def build(output_dir: Path, previous_url=None) -> dict:
+def build(output_dir: Path, previous_url=None, places_file=None, osm_file=None) -> dict:
     now = datetime.now(ROME)
     # I due file sono indipendenti: scaricarli in parallelo dimezza l'attesa sul server MIMIT.
     with ThreadPoolExecutor(max_workers=2) as pool:
         stations_text, prices_text = pool.map(download, (STATIONS_URL, PRICES_URL))
     stations = parse_stations(stations_text)
+    # Coordinate corrette con OpenStreetMap; tolti gli impianti posizionati lontano dal loro comune.
+    positions = fix_positions(stations, load_osm(osm_file), load_municipalities(places_file))
+    for station_id, shift_m, ref in positions.pop("_corrected"):
+        print(f"Posizione da OSM {ref}: impianto {station_id} spostato di {shift_m} m", file=sys.stderr)
+    for station_id, distance_km, municipality, province in positions.pop("_dropped"):
+        print(f"Tolto l'impianto {station_id}: a {distance_km} km da {municipality} ({province})", file=sys.stderr)
     extraction, prices, stats = parse_prices(prices_text, stations, now)
     fresh = sum(1 for _, _, stale in prices.values() if not stale)
     if len(stations) < 10_000 or fresh < 20_000:
@@ -243,7 +265,7 @@ def build(output_dir: Path, previous_url=None) -> dict:
     with_prices = {station_id for station_id, _, _ in prices}
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     lines = [f"#carburanti|{FORMAT_VERSION}|{extraction or ''}|{generated}"]
-    lines.extend(stations[station_id] for station_id in sorted(with_prices))
+    lines.extend(station_line(station_id, stations[station_id]) for station_id in sorted(with_prices))
     for (station_id, fuel, is_self), (price, date, stale) in sorted(prices.items()):
         kind = "V" if stale else "P"
         lines.append(f"{kind}|{station_id}|{fuel}|{int(is_self)}|{price:.3f}|{date:%d/%m/%Y}")
@@ -268,8 +290,9 @@ def build(output_dir: Path, previous_url=None) -> dict:
         "discarded": dict(stats),
         # Prezzi assenti dal file MIMIT del giorno, ripresi dal dataset precedente (vedi carry_over).
         "carried_over": recovered,
+        "positions": positions,
         "source": "MIMIT – Osservatorio prezzi carburanti (open data)",
-        "license": "Italian Open Data License 2.0 (IODL 2.0), https://www.dati.gov.it/iodl/2.0/ - titolare: Ministero delle Imprese e del Made in Italy",
+        "license": "Italian Open Data License 2.0 (IODL 2.0), https://www.dati.gov.it/iodl/2.0/ - titolare: Ministero delle Imprese e del Made in Italy; coordinate corrette con dati © OpenStreetMap contributors, Open Database License (ODbL), https://www.openstreetmap.org/copyright",
         "credits": "Regole di pulizia da Prezzi Carburante di dstmrk, https://github.com/dstmrk/prezzi-carburante (MIT)",
     }
     (output_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
@@ -277,7 +300,11 @@ def build(output_dir: Path, previous_url=None) -> dict:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3):
-        raise SystemExit(__doc__)
-    previous = sys.argv[2] if len(sys.argv) == 3 else None
-    print(json.dumps(build(Path(sys.argv[1]), previous), ensure_ascii=False, indent=2))
+    parser = argparse.ArgumentParser(description="Genera il dataset dei prezzi carburante per PompaSmart.")
+    parser.add_argument("output_dir", type=Path)
+    parser.add_argument("previous_url", nargs="?", help="URL del dataset pubblicato in precedenza")
+    parser.add_argument("--places", type=Path, help="indice delle località (build_places.py), per i comuni")
+    parser.add_argument("--osm", type=Path, help="posizioni OSM dei distributori (fetch_osm_positions.py)")
+    args = parser.parse_args()
+    meta = build(args.output_dir, args.previous_url, args.places, args.osm)
+    print(json.dumps(meta, ensure_ascii=False, indent=2))
