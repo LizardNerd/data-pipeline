@@ -10,9 +10,10 @@ può andare dove non c'è niente.
    posizione diversa, vale quella: in OSM i distributori li posizionano i mappatori sulle foto aeree.
 2. Un impianto lontano più di MAX_FROM_MUNICIPALITY_KM dal capoluogo del suo comune (dall'indice delle località,
    vedi build_places.py), senza una posizione OSM plausibile, non si pubblica: meglio non mostrarlo che mostrarlo
-   in un'altra zona. Resta però se OSM ha un distributore, anche senza id, entro CONFIRMED_KM dalle coordinate
-   MIMIT: allora le coordinate sono giuste e a essere sbagliato è il comune dichiarato, oppure il comune è molto
-   esteso o fatto di più isole (Lipari, Lampedusa e Linosa).
+   in un'altra zona. Resta però se OSM ha un distributore senza id, o con il suo id, entro CONFIRMED_KM dalle
+   coordinate MIMIT: allora le coordinate sono giuste e a essere sbagliato è il comune dichiarato, oppure il comune
+   è molto esteso o fatto di più isole (Lipari, Lampedusa e Linosa). Un distributore OSM con l'id di un altro
+   impianto non conferma niente: spesso il gestore ha copiato le coordinate di un altro impianto.
 """
 
 import gzip
@@ -74,17 +75,18 @@ class OsmFuel:
             if line.startswith("#") or len(f) < 4:
                 continue
             point = (float(f[1]), float(f[2]), f[3])
-            if f[0]:
-                self.by_ref.setdefault(int(f[0]), []).append(point)
-            self.grid.setdefault((int(point[0] * GRID), int(point[1] * GRID)), []).append(point)
+            ref = int(f[0]) if f[0] else None
+            if ref is not None:
+                self.by_ref.setdefault(ref, []).append(point)
+            self.grid.setdefault((int(point[0] * GRID), int(point[1] * GRID)), []).append((*point[:2], ref))
 
-    def nearby(self, point, radius_km: float) -> bool:
-        """C'è un distributore OSM entro [radius_km] da [point]."""
+    def confirms(self, station_id: int, point, radius_km: float) -> bool:
+        """C'è un distributore OSM senza id, o con [station_id], entro [radius_km] da [point]."""
         i, j = int(point[0] * GRID), int(point[1] * GRID)
         return any(
-            km(point, other[:2]) <= radius_km
+            ref in (None, station_id) and km(point, (lat, lon)) <= radius_km
             for di in (-1, 0, 1) for dj in (-1, 0, 1)
-            for other in self.grid.get((i + di, j + dj), ())
+            for lat, lon, ref in self.grid.get((i + di, j + dj), ())
         )
 
 
@@ -119,7 +121,7 @@ def fix_positions(stations: dict, osm: OsmFuel, municipalities: dict) -> dict:
                 station["lat"], station["lon"] = point
                 corrected.append((station_id, round(shift * 1000), ref))
             continue
-        if not plausible(mimit) and not osm.nearby(mimit, CONFIRMED_KM):
+        if not plausible(mimit) and not osm.confirms(station_id, mimit, CONFIRMED_KM):
             dropped.append((station_id, round(km(seat, mimit)), station["municipality"], station["province"]))
             del stations[station_id]
     return {
