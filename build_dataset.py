@@ -14,6 +14,9 @@ di dstmrk (https://github.com/dstmrk/prezzi-carburante, licenza MIT):
 - si scartano i prezzi fuori da 0,6×–2× la mediana nazionale del carburante;
 - si scartano i prezzi comunicati più di 15 giorni prima (fuso di Roma).
 
+Regola aggiunta per PompaSmart: gli impianti attivi che mancano per qualche giorno dal file prezzi MIMIT
+mantengono i prezzi del dataset pubblicato in precedenza, entro lo stesso limite di 15 giorni (carry_over).
+
 Formato di output (UTF-8, una riga per record, campi separati da '|'):
     #carburanti|1|<data estrazione MIMIT>|<generato il, ISO 8601 UTC>
     S|id|bandiera|nome|indirizzo|comune|provincia|latitudine|longitudine
@@ -21,7 +24,7 @@ Formato di output (UTF-8, una riga per record, campi separati da '|'):
 Le righe S precedono le righe P. Per ogni impianto, carburante e modalità
 (self/servito) c'è al più un prezzo: il più basso.
 
-Uso: python3 build_dataset.py <cartella di output>
+Uso: python3 build_dataset.py <cartella di output> [URL del dataset pubblicato in precedenza]
 """
 
 import gzip
@@ -167,7 +170,48 @@ def parse_prices(text: str, stations: dict, now: datetime):
     return extraction, best, stats
 
 
-def build(output_dir: Path) -> dict:
+def previous_prices(url: str) -> dict:
+    """Prezzi del dataset pubblicato in precedenza: {(id, carburante, self): (prezzo, data)}; vuoto se non leggibile."""
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            text = gzip.decompress(response.read()).decode("utf-8")
+    except Exception as error:  # noqa: BLE001 - senza dataset precedente si pubblica solo quello del giorno
+        print(f"Dataset precedente non leggibile ({error}): nessun prezzo recuperato", file=sys.stderr)
+        return {}
+    prices = {}
+    for line in text.splitlines():
+        f = line.split("|")
+        if f[0] != "P" or len(f) != 6:
+            continue
+        try:
+            date = datetime.strptime(f[5], "%d/%m/%Y").replace(tzinfo=ROME)
+            prices[(int(f[1]), f[2], f[3] == "1")] = (float(f[4]), date)
+        except ValueError:
+            continue
+    return prices
+
+
+def carry_over(prices: dict, previous: dict, stations: dict, now: datetime) -> int:
+    """
+    Il file prezzi MIMIT a volte non contiene per qualche giorno impianti che restano nell'anagrafica degli
+    impianti attivi e che hanno comunicato un prezzo da poco: nell'app sparirebbero per poi ricomparire.
+    Per questi impianti si tengono i prezzi già pubblicati, finché sono più recenti di MAX_PRICE_AGE_DAYS,
+    come tutti gli altri. Si recuperano solo impianti senza alcun prezzo nel file del giorno: se il MIMIT ne
+    riporta anche uno solo, i carburanti mancanti sono davvero cambiati. Restituisce i prezzi recuperati.
+    """
+    oldest = (now - timedelta(days=MAX_PRICE_AGE_DAYS)).date()
+    priced = {station_id for station_id, _, _ in prices}
+    recovered = 0
+    for (station_id, fuel, is_self), (price, date) in previous.items():
+        if station_id in priced or station_id not in stations or date.date() < oldest:
+            continue
+        prices[(station_id, fuel, is_self)] = (price, date)
+        recovered += 1
+    return recovered
+
+
+def build(output_dir: Path, previous_url=None) -> dict:
     now = datetime.now(ROME)
     # I due file sono indipendenti: scaricarli in parallelo dimezza l'attesa sul server MIMIT.
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -177,6 +221,7 @@ def build(output_dir: Path) -> dict:
     if len(stations) < 10_000 or len(prices) < 20_000:
         # Protezione contro file MIMIT vuoti o troncati: meglio lasciare online il dataset precedente.
         raise SystemExit(f"Dataset sospetto: {len(stations)} impianti, {len(prices)} prezzi")
+    recovered = carry_over(prices, previous_prices(previous_url), stations, now) if previous_url else 0
 
     with_prices = {station_id for station_id, _, _ in prices}
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -200,6 +245,8 @@ def build(output_dir: Path) -> dict:
         "stations": len(with_prices),
         "prices": len(prices),
         "discarded": dict(stats),
+        # Prezzi assenti dal file MIMIT del giorno, ripresi dal dataset precedente (vedi carry_over).
+        "carried_over": recovered,
         "source": "MIMIT – Osservatorio prezzi carburanti (open data)",
         "license": "Italian Open Data License 2.0 (IODL 2.0), https://www.dati.gov.it/iodl/2.0/ - titolare: Ministero delle Imprese e del Made in Italy",
         "credits": "Regole di pulizia da Prezzi Carburante di dstmrk, https://github.com/dstmrk/prezzi-carburante (MIT)",
@@ -209,6 +256,7 @@ def build(output_dir: Path) -> dict:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
-    print(json.dumps(build(Path(sys.argv[1])), ensure_ascii=False, indent=2))
+    previous = sys.argv[2] if len(sys.argv) == 3 else None
+    print(json.dumps(build(Path(sys.argv[1]), previous), ensure_ascii=False, indent=2))

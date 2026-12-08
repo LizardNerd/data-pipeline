@@ -68,7 +68,8 @@ jobs:
           fi
       - name: Genera dataset
         if: ${{ steps.mimit.outputs.skip == 'false' }}
-        run: python3 -I build_dataset.py public
+        # Il dataset già online serve a non perdere gli impianti che mancano per qualche giorno dal file MIMIT.
+        run: python3 -I build_dataset.py public "${META_URL%meta.json}carburanti-v1.txt.gz"
       - name: Chiudi VPN
         if: ${{ always() && steps.published.outputs.skip != 'true' }}
         run: sudo wg-quick down wg0 || true
