@@ -36,7 +36,7 @@
 <body>
 <main>
 <h1>Informativa sulla privacy – PompaSmart</h1>
-<p class="updated">Ultimo aggiornamento: 9 novembre 2026</p>
+<p class="updated">Ultimo aggiornamento: 8 dicembre 2026</p>
 
 <h2>In breve</h2>
 <p>PompaSmart non raccoglie i tuoi dati: non ha account, pubblicità, statistiche d'uso né un server dello sviluppatore che li riceve.</p>
@@ -53,8 +53,8 @@
 <div class="table"><table>
   <tr><th>Dato</th><th>Perché serve</th><th>Dove va</th></tr>
   <tr><td>Posizione del dispositivo (precisa o approssimativa)</td><td>Centrare la mappa su di te, anche all'avvio, e mostrare la distanza dai distributori</td><td>Resta sul telefono. Viene rilevata tramite i servizi di localizzazione di Google (vedi sotto). Esce dal telefono solo se tocchi «Usa la mia posizione» in un tragitto: in quel caso diventa un punto del tragitto (vedi le righe seguenti)</td></tr>
-  <tr><td>Testo delle ricerche di località</td><td>Trovare la località che cerchi</td><td>Inviato a Photon (komoot)</td></tr>
-  <tr><td>Coordinate di un punto scelto sulla mappa o della tua posizione usata in un tragitto</td><td>Mostrare il nome del punto (via o località)</td><td>Inviate a Photon (komoot)</td></tr>
+  <tr><td>Testo delle ricerche di località</td><td>Trovare la località che cerchi</td><td>Inviato a Photon (komoot); se Photon non risponde, le ricerche confermate con Invio vanno a Nominatim (OpenStreetMap Foundation)</td></tr>
+  <tr><td>Coordinate di un punto scelto sulla mappa o della tua posizione usata in un tragitto</td><td>Mostrare il nome del punto (via o località)</td><td>Inviate a Photon (komoot); se Photon non risponde, a Nominatim (OpenStreetMap Foundation)</td></tr>
   <tr><td>Partenza, tappe e arrivo di un tragitto</td><td>Calcolare il percorso stradale, solo quando salvi o modifichi un tragitto</td><td>Inviati al server di percorsi di FOSSGIS (OSRM), che conserva la richiesta nei propri log</td></tr>
   <tr><td>Partenza, tappe e arrivo di un tragitto, se tocchi «Naviga»</td><td>Aprire il tragitto nel navigatore che scegli</td><td>Passati all'app di navigazione scelta sul telefono (per esempio Google Maps o Waze), che li tratta secondo la propria informativa</td></tr>
   <tr><td>Indirizzo IP e identificativo dell'app (User-Agent)</td><td>Scaricare mappa, prezzi e risultati di ricerca</td><td>Ricevuti da ogni servizio a cui l'app si collega</td></tr>
@@ -69,6 +69,7 @@
   <tr><th>Servizio</th><th>Cosa riceve</th><th>Sede</th><th>Informativa</th></tr>
   <tr><td>Hyperknot Software Kft., servizio OpenFreeMap (mappa, dati OpenStreetMap)</td><td>IP, User-Agent, zona della mappa</td><td>Ungheria; può usare la rete di distribuzione Cloudflare (Stati Uniti)</td><td><a href="https://openfreemap.org/privacy/">openfreemap.org</a></td></tr>
   <tr><td>komoot GmbH, servizio Photon (ricerca località)</td><td>IP, User-Agent, testo cercato, coordinate dei punti di cui mostrare il nome</td><td>Germania</td><td><a href="https://www.komoot.com/privacy">komoot.com</a></td></tr>
+  <tr><td>OpenStreetMap Foundation, servizio Nominatim (ricerca località, solo quando Photon non risponde)</td><td>IP, User-Agent, testo cercato, coordinate dei punti di cui mostrare il nome</td><td>Regno Unito; server nell'Unione europea</td><td><a href="https://osmfoundation.org/wiki/Privacy_Policy">osmfoundation.org</a></td></tr>
   <tr><td>FOSSGIS e.V., server di percorsi routing.openstreetmap.de (OSRM, dati OpenStreetMap)</td><td>IP, User-Agent, coordinate di partenza, tappe e arrivo dei tragitti</td><td>Germania</td><td><a href="https://www.fossgis.de/datenschutzerkl%C3%A4rung/">fossgis.de</a></td></tr>
   <tr><td>GitHub, servizio GitHub Pages (prezzi carburanti)</td><td>IP, User-Agent</td><td>Stati Uniti</td><td><a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">docs.github.com</a></td></tr>
   <tr><td>Google, Google Play Services (localizzazione)</td><td>Dati di localizzazione, secondo le impostazioni del dispositivo</td><td>Irlanda / Stati Uniti</td><td><a href="https://policies.google.com/privacy">policies.google.com</a></td></tr>
@@ -93,7 +94,7 @@
 </ul>
 
 <h2>Trasferimenti fuori dall'UE</h2>
-<p>Alcuni servizi hanno sede o server fuori dall'Unione europea. Verso gli Stati Uniti (Google, GitHub e Cloudflare, se usato da OpenFreeMap) il trasferimento è coperto dall'adesione delle aziende al Data Privacy Framework UE-USA o dalle clausole contrattuali standard.</p>
+<p>Alcuni servizi hanno sede o server fuori dall'Unione europea. Verso gli Stati Uniti (Google, GitHub e Cloudflare, se usato da OpenFreeMap) il trasferimento è coperto dall'adesione delle aziende al Data Privacy Framework UE-USA o dalle clausole contrattuali standard. Verso il Regno Unito (OpenStreetMap Foundation) il trasferimento è coperto dalla decisione di adeguatezza della Commissione europea.</p>
 
 <h2>Permessi dell'app</h2>
 <div class="table"><table>
