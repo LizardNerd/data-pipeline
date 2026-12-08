@@ -26,6 +26,7 @@ Uso: python3 build_dataset.py <cartella di output>
 
 import gzip
 import json
+import os
 import statistics
 import sys
 import urllib.request
@@ -194,6 +195,8 @@ def build(output_dir: Path) -> dict:
         "file": OUTPUT_NAME,
         "extraction": extraction,
         "generated": generated,
+        # Commit della pipeline che ha generato i file: check_new_data.py ripubblica se il codice cambia.
+        "commit": os.environ.get("GITHUB_SHA"),
         "stations": len(with_prices),
         "prices": len(prices),
         "discarded": dict(stats),

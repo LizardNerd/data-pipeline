@@ -1,13 +1,18 @@
 name: Pubblica dataset carburanti
 
 on:
-  schedule:
-    # Il MIMIT pubblica i file del giorno in mattinata. GitHub ritarda o salta spesso i job programmati,
-    # quindi si prova tre volte all'ora dalle 5 alle 18 UTC: basta che ne parta uno per avere il dato del giorno.
-    # A novembre 2026, con un solo tentativo all'ora, ne partivano circa due al giorno, il primo nel pomeriggio.
-    # Minuti non tondi: a inizio e metà ora GitHub ritarda o salta più spesso i job programmati.
-    - cron: "7,27,47 5-18 * * *"
+  # Avvio principale: cron-job.org chiama l'API workflow_dispatch ogni 15 minuti, perché GitHub
+  # ritarda o salta spesso i job programmati (l'8/12/2026, con tre tentativi all'ora, ne è partito uno solo).
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Rigenera e pubblica anche se il dataset online è già aggiornato"
+        type: boolean
+        default: false
+  schedule:
+    # Riserva nel caso cron-job.org smetta di funzionare. Minuti non tondi: a inizio e metà ora
+    # GitHub ritarda o salta più spesso i job programmati.
+    - cron: "7,27,47 5-18 * * *"
 
 permissions:
   contents: read
@@ -21,13 +26,23 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.mimit.outputs.skip == 'false' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Indirizzo del dataset pubblicato
+        run: echo "META_URL=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/meta.json" >> "$GITHUB_ENV"
+      # Il MIMIT pubblica una sola estrazione al giorno: se online c'è già, non serve nemmeno la VPN.
+      - name: Controlla il dataset pubblicato
+        id: published
+        if: ${{ !inputs.force }}
+        run: python3 -I check_new_data.py published "$META_URL"
       # Il MIMIT non risponde agli IP dei runner GitHub: il download passa da una VPN in Italia.
       - name: Avvia VPN
+        if: ${{ steps.published.outputs.skip != 'true' }}
         env:
           WG_CONF: ${{ secrets.PROTON_WG_CONF }}
         run: |
@@ -39,20 +54,36 @@ jobs:
           sudo resolvectl dns wg0 10.2.0.1
           sudo resolvectl domain wg0 '~.'
           echo "Paese di uscita: $(curl -sS --max-time 15 https://ipinfo.io/country || echo sconosciuto)"
+      - name: Controlla l'estrazione MIMIT
+        id: mimit
+        if: ${{ steps.published.outputs.skip != 'true' }}
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          if [ "$FORCE" = "true" ]; then
+            echo "Pubblicazione forzata"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            python3 -I check_new_data.py mimit "$META_URL"
+          fi
       - name: Genera dataset
+        if: ${{ steps.mimit.outputs.skip == 'false' }}
         run: python3 -I build_dataset.py public
       - name: Chiudi VPN
-        if: always()
+        if: ${{ always() && steps.published.outputs.skip != 'true' }}
         run: sudo wg-quick down wg0 || true
       # Pagine statiche dell'app (informativa privacy) servite accanto al dataset.
       - name: Aggiungi pagine statiche
+        if: ${{ steps.mimit.outputs.skip == 'false' }}
         run: cp -r site/. public/
       - uses: actions/upload-pages-artifact@v5
+        if: ${{ steps.mimit.outputs.skip == 'false' }}
         with:
           path: public
 
   deploy:
     needs: build
+    if: ${{ needs.build.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

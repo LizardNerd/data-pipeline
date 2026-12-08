@@ -25,7 +25,20 @@ python3 build_dataset.py public   # genera i file in public/
 
 ## Pubblicazione
 
-Il workflow `.github/workflows/publish.yml` gira tre volte all'ora (ai minuti 7, 27 e 47) dalle 5 alle 18 UTC e pubblica `public/` su GitHub Pages.
+Il workflow `.github/workflows/publish.yml` pubblica `public/` su GitHub Pages. Lo avvia ogni 15 minuti
+un cronjob esterno (cron-job.org) tramite l'API `workflow_dispatch`, perché GitHub salta spesso i job programmati;
+il blocco `schedule:` resta come riserva.
+
+Il MIMIT pubblica una sola estrazione al giorno (in mattinata, con la data del giorno prima), quindi
+`check_new_data.py` ferma subito il workflow quando non c'è niente di nuovo:
+
+- se il `meta.json` online contiene già l'estrazione di ieri, si salta tutto, anche la VPN;
+- altrimenti, con la VPN attiva, si legge solo la prima riga del file prezzi MIMIT e si salta se l'estrazione è
+  la stessa già pubblicata.
+
+Si ripubblica sempre quando il dataset online è stato generato da un altro commit (campo `commit` di `meta.json`),
+così le modifiche allo script o a `site/` vanno online al primo avvio. Per forzare la pubblicazione:
+*Run workflow* con l'opzione **force**.
 Insieme al dataset pubblica le pagine statiche in `site/`, come l'informativa privacy dell'app
 (`https://<utente>.github.io/<repository>/privacy.html`).
 
