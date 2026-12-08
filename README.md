@@ -30,7 +30,13 @@ Nell'app un distributore sparisce solo quando esce dall'anagrafica degli impiant
 
 ```bash
 python3 build_dataset.py public   # genera i file in public/
+python3 build_places.py public    # genera l'indice delle località
 ```
+
+`build_places.py` genera `localita-v1.txt.gz` (~0,9 MB): comuni, frazioni e quartieri d'Italia da
+[GeoNames](https://www.geonames.org) (licenza CC BY 4.0), con comune e provincia di appartenenza. L'app lo usa per
+suggerire le località mentre si scrive, anche con parole incomplete, senza interrogare un geocoder online.
+Il formato è descritto in testa allo script. Se GeoNames non è raggiungibile si ripubblica l'indice già online.
 
 ## Pubblicazione
 

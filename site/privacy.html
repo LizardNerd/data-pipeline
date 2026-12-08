@@ -53,7 +53,7 @@
 <div class="table"><table>
   <tr><th>Dato</th><th>Perché serve</th><th>Dove va</th></tr>
   <tr><td>Posizione del dispositivo (precisa o approssimativa)</td><td>Centrare la mappa su di te, anche all'avvio, e mostrare la distanza dai distributori</td><td>Resta sul telefono. Viene rilevata tramite i servizi di localizzazione di Google (vedi sotto). Esce dal telefono solo se tocchi «Usa la mia posizione» in un tragitto: in quel caso diventa un punto del tragitto (vedi le righe seguenti)</td></tr>
-  <tr><td>Testo delle ricerche di località</td><td>Trovare la località che cerchi</td><td>Inviato a Photon (komoot); se Photon non risponde, le ricerche confermate con Invio vanno a Nominatim (OpenStreetMap Foundation)</td></tr>
+  <tr><td>Testo delle ricerche di località</td><td>Trovare la località che cerchi</td><td>Comuni, frazioni e quartieri si cercano sul telefono, in un elenco scaricato con i prezzi: il testo non esce dal telefono. Vie, indirizzi e ricerche che l'elenco non trova vengono inviati a Photon (komoot); se Photon non risponde, le ricerche confermate con Invio vanno a Nominatim (OpenStreetMap Foundation)</td></tr>
   <tr><td>Coordinate di un punto scelto sulla mappa o della tua posizione usata in un tragitto</td><td>Mostrare il nome del punto (via o località)</td><td>Inviate a Photon (komoot); se Photon non risponde, a Nominatim (OpenStreetMap Foundation)</td></tr>
   <tr><td>Partenza, tappe e arrivo di un tragitto</td><td>Calcolare il percorso stradale, solo quando salvi o modifichi un tragitto</td><td>Inviati al server di percorsi di FOSSGIS (OSRM), che conserva la richiesta nei propri log</td></tr>
   <tr><td>Partenza, tappe e arrivo di un tragitto, se tocchi «Naviga»</td><td>Aprire il tragitto nel navigatore che scegli</td><td>Passati all'app di navigazione scelta sul telefono (per esempio Google Maps o Waze), che li tratta secondo la propria informativa</td></tr>
@@ -71,7 +71,7 @@
   <tr><td>komoot GmbH, servizio Photon (ricerca località)</td><td>IP, User-Agent, testo cercato, coordinate dei punti di cui mostrare il nome</td><td>Germania</td><td><a href="https://www.komoot.com/privacy">komoot.com</a></td></tr>
   <tr><td>OpenStreetMap Foundation, servizio Nominatim (ricerca località, solo quando Photon non risponde)</td><td>IP, User-Agent, testo cercato, coordinate dei punti di cui mostrare il nome</td><td>Regno Unito; server nell'Unione europea</td><td><a href="https://osmfoundation.org/wiki/Privacy_Policy">osmfoundation.org</a></td></tr>
   <tr><td>FOSSGIS e.V., server di percorsi routing.openstreetmap.de (OSRM, dati OpenStreetMap)</td><td>IP, User-Agent, coordinate di partenza, tappe e arrivo dei tragitti</td><td>Germania</td><td><a href="https://www.fossgis.de/datenschutzerkl%C3%A4rung/">fossgis.de</a></td></tr>
-  <tr><td>GitHub, servizio GitHub Pages (prezzi carburanti)</td><td>IP, User-Agent</td><td>Stati Uniti</td><td><a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">docs.github.com</a></td></tr>
+  <tr><td>GitHub, servizio GitHub Pages (prezzi carburanti ed elenco delle località)</td><td>IP, User-Agent</td><td>Stati Uniti</td><td><a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">docs.github.com</a></td></tr>
   <tr><td>Google, Google Play Services (localizzazione)</td><td>Dati di localizzazione, secondo le impostazioni del dispositivo</td><td>Irlanda / Stati Uniti</td><td><a href="https://policies.google.com/privacy">policies.google.com</a></td></tr>
   <tr><td>Google, backup di Android (se attivo)</td><td>Preferiti e impostazioni, nel tuo account Google</td><td>Irlanda / Stati Uniti</td><td><a href="https://policies.google.com/privacy">policies.google.com</a></td></tr>
 </table></div>
@@ -88,7 +88,7 @@
 <ul>
   <li>La posizione resta in memoria solo mentre l'app è aperta e non viene salvata.</li>
   <li>Se scegli «Ultima zona vista», l'app salva sul telefono il centro e lo zoom dell'ultima zona della mappa, esclusi dal backup; si cancellano scegliendo un'altra opzione.</li>
-  <li>Preferiti, tragitti, impostazioni e la copia del dataset dei prezzi restano sul telefono finché non disinstalli l'app o ne cancelli i dati. Un tragitto si cancella anche eliminandolo dall'app.</li>
+  <li>Preferiti, tragitti, impostazioni e le copie del dataset dei prezzi e dell'elenco delle località restano sul telefono finché non disinstalli l'app o ne cancelli i dati. Un tragitto si cancella anche eliminandolo dall'app.</li>
   <li>Il file GPX creato quando apri un tragitto in un altro navigatore resta nella memoria temporanea dell'app e viene sostituito alla successiva esportazione.</li>
   <li>I dati ricevuti dai servizi di terze parti sono conservati secondo le loro informative. Lo sviluppatore non vi ha accesso.</li>
 </ul>

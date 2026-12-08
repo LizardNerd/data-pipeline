@@ -73,6 +73,10 @@ jobs:
       - name: Chiudi VPN
         if: ${{ always() && steps.published.outputs.skip != 'true' }}
         run: sudo wg-quick down wg0 || true
+      # Va pubblicato a ogni deploy, che sostituisce l'intero sito; senza GeoNames si ripubblica quello già online.
+      - name: Genera indice località
+        if: ${{ steps.mimit.outputs.skip == 'false' }}
+        run: python3 -I build_places.py public "${META_URL%meta.json}localita-v1.txt.gz"
       # Pagine statiche dell'app (informativa privacy) servite accanto al dataset.
       - name: Aggiungi pagine statiche
         if: ${{ steps.mimit.outputs.skip == 'false' }}
