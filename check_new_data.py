@@ -7,8 +7,9 @@ Il MIMIT pubblica una volta al giorno, in mattinata, l'estrazione del giorno pri
 quindi quasi sempre il dataset online è già aggiornato e si può saltare tutto.
 
     python3 check_new_data.py published <url di meta.json>
-        Senza VPN. Salta se il dataset online è stato generato da questo stesso commit
-        e contiene già l'estrazione di ieri (fuso di Roma): oggi non può arrivare niente di nuovo.
+        Senza VPN. Salta se il dataset online è stato generato da questo stesso commit, ha il verso di marcia
+        delle aree di servizio e contiene già l'estrazione di ieri (fuso di Roma): oggi non può arrivare niente
+        di nuovo.
 
     python3 check_new_data.py mimit <url di meta.json>
         Con la VPN attiva. Legge solo la prima riga del file prezzi MIMIT e salta se l'estrazione
@@ -64,6 +65,9 @@ def decide(mode: str, meta_url: str):
     commit = os.environ.get("GITHUB_SHA")
     if commit and meta.get("commit") != commit:
         return False, f"il dataset online viene da un altro commit ({meta.get('commit')})"
+    if not meta.get("headings"):
+        # Strade OSM non arrivate (Overpass sovraccarico) e nessuna copia da riusare: si riprova al giro dopo.
+        return False, "il dataset online non ha il verso di marcia delle aree di servizio"
 
     if mode == "published":
         try:
