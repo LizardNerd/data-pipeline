@@ -71,13 +71,20 @@ jobs:
       - name: Posizioni OSM dei distributori
         if: ${{ steps.mimit.outputs.skip == 'false' }}
         run: python3 -I fetch_osm_positions.py public "${META_URL%meta.json}osm-distributori-v1.txt.gz"
+      # Strade intorno alle aree di servizio, per il verso di marcia che servono. Come le posizioni OSM: al massimo
+      # una volta a settimana, e se Overpass non risponde si ripubblica la copia già online.
+      - name: Strade OSM intorno ai distributori
+        if: ${{ steps.mimit.outputs.skip == 'false' }}
+        run: python3 -I fetch_osm_roads.py public "${META_URL%meta.json}osm-strade-v1.txt.gz"
       - name: Genera dataset
         if: ${{ steps.mimit.outputs.skip == 'false' }}
         # Il dataset già online serve a non perdere gli impianti che mancano per qualche giorno dal file MIMIT;
-        # comuni e posizioni OSM a correggere le coordinate sbagliate dell'anagrafica.
+        # comuni e posizioni OSM a correggere le coordinate sbagliate dell'anagrafica; le strade a dare il verso
+        # di marcia delle aree di servizio.
         run: >-
           python3 -I build_dataset.py public "${META_URL%meta.json}carburanti-v1.txt.gz"
           --places public/localita-v1.txt.gz --osm public/osm-distributori-v1.txt.gz
+          --roads public/osm-strade-v1.txt.gz
       - name: Chiudi VPN
         if: ${{ always() && steps.published.outputs.skip != 'true' }}
         run: sudo wg-quick down wg0 || true

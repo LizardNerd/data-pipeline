@@ -22,17 +22,22 @@ Differenze per PompaSmart, perché nell'app un impianto non sparisca finché res
 
 Formato di output (UTF-8, una riga per record, campi separati da '|'):
     #carburanti|1|<data estrazione MIMIT>|<generato il, ISO 8601 UTC>
-    S|id|bandiera|nome|indirizzo|comune|provincia|latitudine|longitudine
+    S|id|bandiera|nome|indirizzo|comune|provincia|latitudine|longitudine[|direzione]
     P|id|carburante|self(1/0)|prezzo|data comunicazione gg/mm/aaaa
     V|id|carburante|self(1/0)|prezzo|data comunicazione gg/mm/aaaa   (prezzo vecchio)
 Le righe S precedono le righe P e V. Per ogni impianto, carburante e modalità (self/servito) c'è al più
 un prezzo: il più basso tra quelli aggiornati, altrimenti il più basso tra quelli vecchi. Le versioni
 dell'app che non conoscono le righe V le ignorano, e ignorano gli impianti che hanno solo righe V.
 
+La direzione (0–359°) c'è solo per le aree di servizio di autostrade e superstrade: è il verso di marcia servito,
+perché dall'altra carreggiata non ci si arriva (vedi headings.py). Le versioni dell'app che non la conoscono ignorano
+il campo in più.
+
 Le coordinate dell'anagrafica si correggono con OpenStreetMap e gli impianti posizionati lontano dal loro comune
 non si pubblicano (vedi positions.py).
 
 Uso: python3 build_dataset.py <cartella di output> [URL del dataset precedente] [--places FILE] [--osm FILE]
+                              [--roads FILE]
 """
 
 import argparse
@@ -50,6 +55,7 @@ from zoneinfo import ZoneInfo
 
 # Il workflow usa python3 -I, che non mette la cartella dello script in sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from headings import heading, load_roads  # noqa: E402
 from positions import fix_positions, load_municipalities, load_osm  # noqa: E402
 
 FORMAT_VERSION = 1
@@ -135,7 +141,7 @@ def parse_stations(text: str) -> dict:
 def station_line(station_id: int, s: dict) -> str:
     return (
         f"S|{station_id}|{s['brand']}|{s['name']}|{s['address']}|{s['municipality']}|{s['province']}"
-        f"|{s['lat']:.6f}|{s['lon']:.6f}"
+        f"|{s['lat']:.6f}|{s['lon']:.6f}" + (f"|{s['heading']}" if s.get("heading") is not None else "")
     )
 
 
@@ -243,7 +249,7 @@ def carry_over(prices: dict, previous: dict, stations: dict, now: datetime) -> i
     return recovered
 
 
-def build(output_dir: Path, previous_url=None, places_file=None, osm_file=None) -> dict:
+def build(output_dir: Path, previous_url=None, places_file=None, osm_file=None, roads_file=None) -> dict:
     now = datetime.now(ROME)
     # I due file sono indipendenti: scaricarli in parallelo dimezza l'attesa sul server MIMIT.
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -255,6 +261,10 @@ def build(output_dir: Path, previous_url=None, places_file=None, osm_file=None) 
         print(f"Posizione da OSM {ref}: impianto {station_id} spostato di {shift_m} m", file=sys.stderr)
     for station_id, distance_km, municipality, province in positions.pop("_dropped"):
         print(f"Tolto l'impianto {station_id}: a {distance_km} km da {municipality} ({province})", file=sys.stderr)
+    # Verso di marcia delle aree di servizio, sulle coordinate già corrette.
+    roads = load_roads(roads_file)
+    for s in stations.values():
+        s["heading"] = heading(roads, s["lat"], s["lon"])
     extraction, prices, stats = parse_prices(prices_text, stations, now)
     fresh = sum(1 for _, _, stale in prices.values() if not stale)
     if len(stations) < 10_000 or fresh < 20_000:
@@ -291,8 +301,10 @@ def build(output_dir: Path, previous_url=None, places_file=None, osm_file=None) 
         # Prezzi assenti dal file MIMIT del giorno, ripresi dal dataset precedente (vedi carry_over).
         "carried_over": recovered,
         "positions": positions,
+        # Impianti con il verso di marcia servito (aree di servizio di autostrade e superstrade).
+        "headings": sum(1 for station_id in with_prices if stations[station_id].get("heading") is not None),
         "source": "MIMIT – Osservatorio prezzi carburanti (open data)",
-        "license": "Italian Open Data License 2.0 (IODL 2.0), https://www.dati.gov.it/iodl/2.0/ - titolare: Ministero delle Imprese e del Made in Italy; coordinate corrette con dati © OpenStreetMap contributors, Open Database License (ODbL), https://www.openstreetmap.org/copyright",
+        "license": "Italian Open Data License 2.0 (IODL 2.0), https://www.dati.gov.it/iodl/2.0/ - titolare: Ministero delle Imprese e del Made in Italy; coordinate corrette e direzione delle aree di servizio con dati © OpenStreetMap contributors, Open Database License (ODbL), https://www.openstreetmap.org/copyright",
         "credits": "Regole di pulizia da Prezzi Carburante di dstmrk, https://github.com/dstmrk/prezzi-carburante (MIT)",
     }
     (output_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
@@ -305,6 +317,7 @@ if __name__ == "__main__":
     parser.add_argument("previous_url", nargs="?", help="URL del dataset pubblicato in precedenza")
     parser.add_argument("--places", type=Path, help="indice delle località (build_places.py), per i comuni")
     parser.add_argument("--osm", type=Path, help="posizioni OSM dei distributori (fetch_osm_positions.py)")
+    parser.add_argument("--roads", type=Path, help="strade intorno ai distributori (fetch_osm_roads.py)")
     args = parser.parse_args()
-    meta = build(args.output_dir, args.previous_url, args.places, args.osm)
+    meta = build(args.output_dir, args.previous_url, args.places, args.osm, args.roads)
     print(json.dumps(meta, ensure_ascii=False, indent=2))

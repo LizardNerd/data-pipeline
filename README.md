@@ -45,6 +45,14 @@ i distributori italiani e il loro id MIMIT (`ref:mise`), pubblicati in `osm-dist
 
 Le coordinate corrette sono dati © OpenStreetMap contributors (ODbL): il dataset ne riporta l'attribuzione.
 
+Le aree di servizio di autostrade e superstrade si raggiungono da un solo verso di marcia. `fetch_osm_roads.py`
+scarica da OpenStreetMap (anche questo al massimo una volta a settimana, con la stessa riserva) le carreggiate a senso
+unico vicine ai distributori e le altre strade intorno, pubblicate in `osm-strade-v1.txt.gz`. `headings.py`, dentro
+`build_dataset.py`, dà a ogni impianto che si affaccia su una carreggiata (entro 150 m, senza un'altra strada più
+vicina) la direzione di quella carreggiata, nel campo facoltativo in fondo alle righe `S` (`headings` in `meta.json`).
+Nei tragitti l'app non propone gli impianti con la direzione opposta a quella di marcia, anche dove andata e ritorno
+seguono strade diverse o le carreggiate distano pochi metri.
+
 `build_places.py` genera `localita-v1.txt.gz` (~0,9 MB): comuni, frazioni e quartieri d'Italia da
 [GeoNames](https://www.geonames.org) (licenza CC BY 4.0), con comune e provincia di appartenenza. L'app lo usa per
 suggerire le località mentre si scrive, anche con parole incomplete, senza interrogare un geocoder online.
@@ -53,8 +61,8 @@ Il formato è descritto in testa allo script. Se GeoNames non è raggiungibile s
 ## Pubblicazione
 
 Il workflow `.github/workflows/publish.yml` pubblica `public/` su GitHub Pages. Lo avvia ogni 15 minuti
-un cronjob esterno (cron-job.org) tramite l'API `workflow_dispatch`, perché GitHub salta spesso i job programmati;
-il blocco `schedule:` resta come riserva.
+un cronjob esterno (cron-job.org) tramite l'API `workflow_dispatch`, ed è l'unico avvio: GitHub salta spesso i job
+programmati. Il job finale `cleanup` elimina le esecuzioni concluse da più di 3 giorni.
 
 Il MIMIT pubblica una sola estrazione al giorno (in mattinata, con la data del giorno prima), quindi
 `check_new_data.py` ferma subito il workflow quando non c'è niente di nuovo:
