@@ -1,18 +1,14 @@
 name: Pubblica dataset carburanti
 
 on:
-  # Avvio principale: cron-job.org chiama l'API workflow_dispatch ogni 15 minuti, perché GitHub
-  # ritarda o salta spesso i job programmati (l'8/12/2026, con tre tentativi all'ora, ne è partito uno solo).
+  # Unico avvio: cron-job.org chiama l'API workflow_dispatch ogni 15 minuti. Niente `schedule:`: GitHub ritarda
+  # o salta spesso i job programmati (l'8/12/2026, con tre tentativi all'ora, ne è partito uno solo).
   workflow_dispatch:
     inputs:
       force:
         description: "Rigenera e pubblica anche se il dataset online è già aggiornato"
         type: boolean
         default: false
-  schedule:
-    # Riserva nel caso cron-job.org smetta di funzionare. Minuti non tondi: a inizio e metà ora
-    # GitHub ritarda o salta più spesso i job programmati.
-    - cron: "7,27,47 5-18 * * *"
 
 permissions:
   contents: read
@@ -104,3 +100,23 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # Con un avvio ogni 15 minuti le esecuzioni si accumulano: si tengono solo le ultime 3, compresa questa.
+  # Quelle ancora in coda o in corso non si toccano (non si possono eliminare).
+  cleanup:
+    needs: [build, deploy]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Elimina le esecuzioni vecchie
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run list --limit 200 --json databaseId,status \
+            --jq '.[3:][] | select(.status == "completed") | .databaseId' |
+          while read -r id; do
+            gh run delete "$id" > /dev/null || echo "Non eliminata: $id"
+          done
