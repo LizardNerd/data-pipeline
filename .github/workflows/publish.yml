@@ -101,7 +101,7 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v5
 
-  # Con un avvio ogni 15 minuti le esecuzioni si accumulano: si tengono solo le ultime 3, compresa questa.
+  # Con un avvio ogni 15 minuti le esecuzioni si accumulano: si tengono solo quelle degli ultimi 3 giorni.
   # Quelle ancora in coda o in corso non si toccano (non si possono eliminare).
   cleanup:
     needs: [build, deploy]
@@ -110,13 +110,13 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Elimina le esecuzioni vecchie
+      - name: Elimina le esecuzioni più vecchie di 3 giorni
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          gh run list --limit 200 --json databaseId,status \
-            --jq '.[3:][] | select(.status == "completed") | .databaseId' |
+          cutoff=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100&status=completed&created=%3C${cutoff}" \
+            --jq '.workflow_runs[].id' |
           while read -r id; do
-            gh run delete "$id" > /dev/null || echo "Non eliminata: $id"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" > /dev/null || echo "Non eliminata: $id"
           done
